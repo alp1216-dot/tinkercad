@@ -1,0 +1,300 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Tinkercad Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/blockly/blockly.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#edf2f7;color:#263445}
+header{height:58px;background:white;display:flex;align-items:center;padding:10px 18px;gap:20px;border-bottom:1px solid #ddd}
+.logo{font-size:21px;font-weight:bold;color:#1683c7}
+nav{display:flex;gap:6px}
+button{border:1px solid #d5dce5;background:white;padding:10px;border-radius:6px;cursor:pointer}
+button:hover,button.active{background:#1683c7;color:white}
+main{height:calc(100vh - 58px)}
+.page{display:none;height:100%;grid-template-columns:210px 1fr 210px}
+.page.active{display:grid}
+.side{background:white;padding:12px;overflow:auto;border-right:1px solid #ddd}
+.right{border-right:0;border-left:1px solid #ddd}
+h3{font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.tile{padding:12px 4px;font-size:12px}
+.tile span{display:block;font-size:23px;margin-bottom:5px}
+.workspace{position:relative;overflow:hidden;background-color:#e9eef5;
+background-image:linear-gradient(#cbd5e1 1px,transparent 1px),linear-gradient(90deg,#cbd5e1 1px,transparent 1px);
+background-size:24px 24px}
+#threeArea{width:100%;height:100%;display:block}
+.toolbar{position:absolute;top:10px;left:10px;z-index:5;display:flex;gap:5px}
+input{width:100%;padding:8px;border:1px solid #ddd;border-radius:5px}
+label{font-size:12px;color:#667}
+.field{margin:13px 0}
+#partsArea{position:absolute;inset:0;overflow:auto;background-color:#e5ece9;background-image:radial-gradient(#b5c3bd 1px,transparent 1px);background-size:16px 16px}
+.part{position:absolute;padding:10px;background:white;border:2px solid #64748b;border-radius:6px;cursor:move;font-size:12px;z-index:2;user-select:none}
+.part.led{background:#ff5252;border-radius:50%;width:35px;height:35px}
+#codePage{display:none;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+#codePage.active{display:grid}
+.editor{background:#fff;padding:12px;display:flex;flex-direction:column;min-height:0}
+textarea{flex:1;background:#111c2b;color:#c9f1ff;padding:12px;font:13px Consolas;resize:none;border:0;min-height:220px}
+iframe{width:100%;height:100%;border:1px solid #ddd;background:white}
+#blockly{height:280px}
+@media(max-width:750px){
+.page.active{grid-template-columns:1fr;grid-template-rows:auto 500px auto}
+#codePage.active{grid-template-columns:1fr}
+header{height:auto;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">⬡ MiniTinkercad</div>
+<nav>
+<button class="active" onclick="showPage('design',this)">🧊 3D Tasarım</button>
+<button onclick="showPage('circuit',this)">🔌 Devre</button>
+<button onclick="showPage('codePage',this)">💻 Kodlama</button>
+</nav>
+</header>
+
+<main>
+<!-- 3D TASARIM -->
+<section id="design" class="page active">
+<aside class="side">
+<h3>Şekiller</h3>
+<div class="grid" id="shapeList"></div>
+<hr>
+<button onclick="deleteShape()">Seçili şekli sil</button>
+</aside>
+
+<div class="workspace">
+<div class="toolbar">
+<button onclick="resetCamera()">Kamerayı sıfırla</button>
+<button onclick="exportSTL()">STL dışa aktar</button>
+</div>
+<canvas id="threeArea"></canvas>
+</div>
+
+<aside class="side right">
+<h3>Şekil özellikleri</h3>
+<div class="field"><label>Renk</label><input type="color" id="color" value="#36a9db" onchange="changeColor()"></div>
+<div class="field"><label>Boyut X</label><input type="number" id="sx" value="1" step=".1" onchange="resizeShape()"></div>
+<div class="field"><label>Boyut Y</label><input type="number" id="sy" value="1" step=".1" onchange="resizeShape()"></div>
+<div class="field"><label>Boyut Z</label><input type="number" id="sz" value="1" step=".1" onchange="resizeShape()"></div>
+<p id="selected">Şekil seçilmedi</p>
+</aside>
+</section>
+
+<!-- DEVRE TASARIMI -->
+<section id="circuit" class="page">
+<aside class="side">
+<h3>Elektronik parçalar</h3>
+<div class="grid" id="partList"></div>
+</aside>
+<div class="workspace">
+<div class="toolbar">
+<button onclick="wireMode()">〰 Kablo modu</button>
+<button onclick="runCircuit()">▶ Çalıştır</button>
+<button onclick="stopCircuit()">■ Durdur</button>
+</div>
+<div id="partsArea"></div>
+</div>
+<aside class="side right">
+<h3>Devre bilgisi</h3>
+<p id="circuitInfo">Parça seçilmedi</p>
+<button onclick="removePart()">Parçayı sil</button>
+<p>Parçaları sürükleyerek yerleştir. Kablo modunda iki parçaya tıkla.</p>
+</aside>
+</section>
+
+<!-- KODLAMA -->
+<section id="codePage" class="page">
+<div class="editor">
+<h3>HTML / CSS / JavaScript</h3>
+<div>
+<button onclick="setCode('html')">HTML</button>
+<button onclick="setCode('css')">CSS</button>
+<button onclick="setCode('js')">JS</button>
+</div>
+<textarea id="editor"></textarea>
+<br>
+<button onclick="runCode()">▶ Çalıştır</button>
+<h3>Blok kodlama</h3>
+<div id="blockly"></div>
+<button onclick="blocksToCode()">Blokları JavaScript'e çevir</button>
+</div>
+<div class="editor">
+<h3>Canlı önizleme</h3>
+<iframe id="preview" sandbox="allow-scripts"></iframe>
+</div>
+</section>
+</main>
+
+<script>
+function showPage(id,btn){
+document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+btn.classList.add('active');
+if(id==='design')resizeRenderer();
+}
+
+/* 3D TASARIM */
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe9eef5);
+const camera=new THREE.PerspectiveCamera(50,1,.1,1000);
+camera.position.set(7,6,9);
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('threeArea'),antialias:true});
+renderer.setPixelRatio(devicePixelRatio);
+scene.add(new THREE.HemisphereLight(0xffffff,0x667788,2));
+const light=new THREE.DirectionalLight(0xffffff,1.5);
+light.position.set(5,8,6);scene.add(light);
+const grid=new THREE.GridHelper(20,20);
+scene.add(grid);
+
+let shapes=[],selected=null;
+const geometries={
+"Küp":()=>new THREE.BoxGeometry(1,1,1),
+"Küre":()=>new THREE.SphereGeometry(.6,32,24),
+"Silindir":()=>new THREE.CylinderGeometry(.5,.5,1,32),
+"Koni":()=>new THREE.ConeGeometry(.6,1.2,32),
+"Tor":()=>new THREE.TorusGeometry(.5,.18,16,40),
+"Piramit":()=>new THREE.ConeGeometry(.7,1.2,4),
+"Düzlem":()=>new THREE.BoxGeometry(2,.05,2),
+"Kapsül":()=>new THREE.CapsuleGeometry(.3,.7,8,16),
+"Prizma":()=>new THREE.CylinderGeometry(.6,.6,1,3),
+"Elmas":()=>new THREE.OctahedronGeometry(.7),
+"Yıldız":()=>new THREE.IcosahedronGeometry(.7),
+"Tüp":()=>new THREE.CylinderGeometry(.5,.5,1,32,1,true),
+"Halka":()=>new THREE.TorusGeometry(.6,.08,12,48),
+"Sekizgen":()=>new THREE.CylinderGeometry(.6,.6,1,8),
+"Kutu":()=>new THREE.BoxGeometry(1.5,1,.7),
+"Üçgen":()=>new THREE.ConeGeometry(.7,1,3),
+"Kalp":()=>new THREE.TorusKnotGeometry(.4,.15,80,12),
+"Top":()=>new THREE.DodecahedronGeometry(.7)
+};
+const shapeList=document.getElementById('shapeList');
+Object.keys(geometries).forEach(name=>{
+let b=document.createElement('button');
+b.className='tile';b.innerHTML='<span>⬡</span>'+name;
+b.onclick=()=>addShape(name);shapeList.appendChild(b);
+});
+function addShape(name){
+let mesh=new THREE.Mesh(geometries[name](),new THREE.MeshStandardMaterial({color:0x36a9db,roughness:.5}));
+mesh.position.set((Math.random()-.5)*2,.6,(Math.random()-.5)*2);
+mesh.userData.name=name;scene.add(mesh);shapes.push(mesh);selectShape(mesh);
+}
+function selectShape(o){
+selected=o;
+document.getElementById('selected').textContent=o?o.userData.name:'Şekil seçilmedi';
+if(o){
+document.getElementById('color').value='#'+o.material.color.getHexString();
+sx.value=o.scale.x;sy.value=o.scale.y;sz.value=o.scale.z;
+}
+}
+function changeColor(){if(selected)selected.material.color.set(color.value)}
+function resizeShape(){if(selected)selected.scale.set(+sx.value,+sy.value,+sz.value)}
+function deleteShape(){if(selected){scene.remove(selected);shapes=shapes.filter(x=>x!==selected);selectShape(null)}}
+function resetCamera(){camera.position.set(7,6,9)}
+function resizeRenderer(){
+const c=renderer.domElement;
+const w=c.clientWidth,h=c.clientHeight;
+if(!w||!h)return;
+renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+new ResizeObserver(resizeRenderer).observe(document.getElementById('design'));
+window.addEventListener('resize',resizeRenderer);
+let down=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{down=true;lastX=e.clientX;lastY=e.clientY});
+window.addEventListener('pointerup',()=>down=false);
+window.addEventListener('pointermove',e=>{
+if(!down||!document.getElementById('design').classList.contains('active'))return;
+camera.position.applyAxisAngle(new THREE.Vector3(0,1,0),(e.clientX-lastX)*.005);
+lastX=e.clientX;lastY=e.clientY;camera.lookAt(0,0,0);
+});
+renderer.domElement.addEventListener('wheel',e=>{
+camera.position.multiplyScalar(e.deltaY>0?1.08:.92);
+},{passive:true});
+const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();
+renderer.domElement.addEventListener('click',e=>{
+let r=renderer.domElement.getBoundingClientRect();
+mouse.x=(e.clientX-r.left)/r.width*2-1;
+mouse.y=-(e.clientY-r.top)/r.height*2+1;
+raycaster.setFromCamera(mouse,camera);
+let hit=raycaster.intersectObjects(shapes)[0];
+selectShape(hit?hit.object:null);
+});
+function animate(){requestAnimationFrame(animate);renderer.render(scene,camera)}animate();
+function exportSTL(){alert('STL dışa aktarma için Three.js STLExporter modülü eklenebilir.');}
+
+/* DEVRE */
+const parts=['Arduino Uno','Breadboard','LED kırmızı','LED yeşil','LED mavi','RGB LED','Direnç','Potansiyometre','Buton','Anahtar','Pil','Güç kaynağı','Buzzer','Servo motor','DC motor','LDR','Sıcaklık sensörü','Ultrasonik sensör','LCD ekran','Jumper kablo'];
+const partList=document.getElementById('partList');
+parts.forEach(name=>{
+let b=document.createElement('button');b.className='tile';b.textContent='＋ '+name;
+b.onclick=()=>addPart(name);partList.appendChild(b);
+});
+let selectedPart=null,wireStart=null,wireOn=false;
+function addPart(name){
+let e=document.createElement('div');e.className='part';
+if(name.includes('LED'))e.classList.add('led');
+e.textContent=name;e.style.left=(60+Math.random()*250)+'px';e.style.top=(100+Math.random()*200)+'px';
+e.onpointerdown=ev=>{
+if(wireOn){
+if(!wireStart){wireStart=e;e.style.outline='3px solid orange'}
+else if(wireStart!==e){
+let a=wireStart.getBoundingClientRect(),b=e.getBoundingClientRect(),area=partsArea.getBoundingClientRect();
+let x=a.left+a.width/2-area.left,y=a.top+a.height/2-area.top;
+let x2=b.left+b.width/2-area.left,y2=b.top+b.height/2-area.top;
+let line=document.createElement('div');line.style.cssText=`position:absolute;z-index:1;left:${x}px;top:${y}px;width:${Math.hypot(x2-x,y2-y)}px;height:4px;background:red;transform-origin:left;transform:rotate(${Math.atan2(y2-y,x2-x)}rad)`;
+partsArea.appendChild(line);wireStart.style.outline='';wireStart=null;wireOn=false;
+}return;
+}
+selectedPart=e;document.getElementById('circuitInfo').textContent=name;
+let sx=ev.clientX,sy=ev.clientY,ox=parseFloat(e.style.left),oy=parseFloat(e.style.top);
+e.setPointerCapture(ev.pointerId);
+function move(v){e.style.left=ox+v.clientX-sx+'px';e.style.top=oy+v.clientY-sy+'px'}
+function end(){e.removeEventListener('pointermove',move);e.removeEventListener('pointerup',end)}
+e.addEventListener('pointermove',move);e.addEventListener('pointerup',end);
+};
+partsArea.appendChild(e);
+}
+function wireMode(){wireOn=true;wireStart=null;alert('İlk parçaya, sonra ikinci parçaya tıkla.')}
+function removePart(){if(selectedPart){selectedPart.remove();selectedPart=null;document.getElementById('circuitInfo').textContent='Parça seçilmedi'}}
+function runCircuit(){document.querySelectorAll('.part.led').forEach(x=>x.style.boxShadow='0 0 25px red');alert('Görsel devre simülasyonu başladı!')}
+function stopCircuit(){document.querySelectorAll('.part').forEach(x=>x.style.boxShadow='none')}
+
+/* HTML / CSS / JS EDITOR */
+let code={
+html:'<h1>Merhaba!</h1><p>İlk projem.</p><button onclick="hello()">Tıkla</button>',
+css:'body{font-family:Arial;text-align:center;padding:40px;background:#eef7ff}h1{color:#1683c7}',
+js:'function hello(){alert("Merhaba!");}'
+};
+let current='html';
+const editor=document.getElementById('editor');
+function setCode(lang){code[current]=editor.value;current=lang;editor.value=code[lang]}
+editor.value=code.html;
+function runCode(){
+code[current]=editor.value;
+preview.srcdoc='<style>'+code.css+'</style>'+code.html+'<script>'+code.js+'<\/script>';
+}
+function resetEditor(){code={html:'<h1>Merhaba!</h1>',css:'body{text-align:center;font-family:Arial}',js:''};current='html';editor.value=code.html;runCode()}
+
+/* BLOCKLY */
+if(window.Blockly){
+let workspace=Blockly.inject('blockly',{toolbox:{
+kind:'categoryToolbox',contents:[
+{kind:'category',name:'Kontrol',contents:[{kind:'block',type:'controls_if'},{kind:'block',type:'controls_repeat_ext'}]},
+{kind:'category',name:'Mantık',contents:[{kind:'block',type:'logic_compare'},{kind:'block',type:'logic_boolean'}]},
+{kind:'category',name:'Matematik',contents:[{kind:'block',type:'math_number'},{kind:'block',type:'math_arithmetic'}]},
+{kind:'category',name:'Metin',contents:[{kind:'block',type:'text'},{kind:'block',type:'text_print'}]}
+]}});
+window.blocksToCode=()=>{
+let js=Blockly.JavaScript.workspaceToCode(workspace);
+code.js=js;current='js';editor.value=js;runCode();
+};
+}else{document.getElementById('blockly').innerHTML='Blok editörü için internet bağlantısı gerekli.'}
+</script>
+</body>
+</html>
